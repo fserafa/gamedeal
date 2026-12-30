@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "gamedeal",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "assets": { "directory": "./dist/gamedeal/browser" },
+  // No id: wrangler creates the namespace on the first deploy.
+  "kv_namespaces": [{ "binding": "FEED" }],
+  "triggers": { "crons": ["5 * * * *"] },
+  "observability": { "enabled": true },
+}
