@@ -3,31 +3,34 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
+    "fetch": "node collector/cli.mjs",
+    "prestart": "npm run fetch",
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "test:worker": "node --test collector/parse.test.mjs worker/index.test.mjs",
+    "cf:dev": "ng build && wrangler dev --test-scheduled",
+    "cf:deploy": "ng build && wrangler deploy"
   },
   "private": true,
   "dependencies": {
-    "@angular/common": "^21.2.0",
-    "@angular/compiler": "^21.2.0",
-    "@angular/core": "^21.2.0",
-    "@angular/forms": "^21.2.0",
-    "@angular/platform-browser": "^21.2.0",
-    "@angular/router": "^21.2.0",
-    "bootstrap": "^5.3.8",
-    "moment": "^2.30.1",
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@fontsource/figtree": "^6.0.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
   "devDependencies": {
-    "@angular/build": "^21.2.7",
-    "@angular/cli": "^21.2.7",
-    "@angular/compiler-cli": "^21.2.0",
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
     "jsdom": "^28.0.0",
     "prettier": "^3.8.1",
-    "typescript": "~5.9.2",
-    "vitest": "^4.0.8"
+    "typescript": "~6.0.3",
+    "vitest": "^4.0.8",
+    "wrangler": "^4.177.0"
   }
 }
