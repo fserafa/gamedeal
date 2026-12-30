@@ -1,59 +1,34 @@
-# GamedealAngular
+# gamedeal
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.7.
+Jogos que estão de graça agora, com prazo no horário de Brasília. Fontes: Epic Games, Steam e GamerPower.
 
-## Development server
+- `src/`: site em Angular.
+- `collector/`: busca as fontes, junta repetidos e monta o JSON.
+- `worker/`: Cloudflare Worker que roda o coletor de hora em hora, guarda o JSON no KV e o entrega ao site.
 
-To start a local development server, run:
-
-```bash
-ng serve
-```
-
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## Desenvolvimento
 
 ```bash
-ng generate component component-name
+npm install
+npm start            # coleta os jogos e abre em http://localhost:4200
+npm test             # testes do site
+npm run test:worker  # testes do coletor e do Worker
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Para rodar como na Cloudflare, use `npm run cf:dev`. O KV local começa vazio: abra
+`http://localhost:8787/__scheduled?cron=5+*+*+*+*` para disparar a primeira coleta.
+
+## Publicação
 
 ```bash
-ng generate --help
+npx wrangler login
+npm run cf:deploy
 ```
 
-## Building
-
-To build the project run:
+O primeiro deploy cria o KV. O site mostra erro até a primeira coleta, que roda no minuto 5 de cada
+hora. Para não esperar, envie os dados locais:
 
 ```bash
-ng build
+npm run fetch
+npx wrangler kv key put free-games --binding FEED --remote --path .local-data/free-games.json
 ```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
