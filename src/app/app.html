@@ -1,69 +1,112 @@
-<app-layout>
-  <h1 class="visually-hidden">gamedeal.ga - Game Deals and Free Games Hub</h1>
-  @if (loading()) {
-    <div class="d-flex flex-column justify-content-center align-items-center" style="height: 70vh;">
-      <div class="spinner-border pulse-spinner mb-3" role="status">
-        <span class="visually-hidden">Loading...</span>
+<div class="wrap">
+  <header>
+    <a class="brand" href="/">gamedeal.ga</a>
+    @if (updatedAt(); as updatedAt) {
+      <p>Atualizado {{ updatedAt }}</p>
+    }
+  </header>
+
+  <main>
+    <h1 class="sr-only">Jogos grátis para pegar agora</h1>
+
+    @if (loading()) {
+      <p class="status" role="status">Buscando os jogos grátis...</p>
+    } @else if (failed()) {
+      <div class="status" role="alert">
+        <p>Não conseguimos carregar os jogos agora.</p>
+        <button class="button" type="button" (click)="fetchData()">Tentar de novo</button>
       </div>
-      <p class="text-secondary small fw-medium">Fetching the latest awesome deals...</p>
-    </div>
-  } @else {
-    <!-- Free Games Carousel Section -->
-    @if (paginatedFreeGames().length > 0) {
-      <app-custom-carousel [data]="paginatedFreeGames()"></app-custom-carousel>
+    } @else if (games().length === 0) {
+      <p class="status">Nenhum jogo grátis no momento. Volte mais tarde.</p>
     }
 
-    <!-- Divider or spacer -->
-    <div class="my-5"></div>
-
-    <!-- Deals List Section -->
-    @if (paginatedDeals().length > 0) {
-      <app-deals [deals]="paginatedDeals()[dealsActiveIndex()]"></app-deals>
-      
-      <!-- Pagination Controls -->
-      <div class="row justify-content-center mt-5">
-        <div class="col-lg-10">
-          <nav aria-label="Page navigation" class="d-flex justify-content-center">
-            <ul class="pagination">
-              <!-- Previous Button -->
-              <li class="page-item" [class.disabled]="dealsActiveIndex() === 0">
-                <button 
-                  class="page-link" 
-                  (click)="setPage('prev')" 
-                  [disabled]="dealsActiveIndex() === 0"
-                  aria-label="Previous"
-                >
-                  <span aria-hidden="true">&laquo;</span>
-                </button>
-              </li>
-
-              <!-- Page Numbers -->
-              @for (page of paginatedDeals(); track $index) {
-                <li class="page-item" [class.active]="$index === dealsActiveIndex()">
-                  <button class="page-link" (click)="setPage('index', $index)">
-                    {{ $index + 1 }}
-                  </button>
-                </li>
+    @if (showcase(); as g) {
+      <section class="showcase" [class.no-art]="!g.image" aria-label="Jogo em destaque">
+        @if (g.image) {
+          <img [src]="g.image" alt="" fetchpriority="high" />
+        }
+        <div class="panel">
+          <div class="offer">
+            <p>
+              {{ g.store }} ·
+              @if (showcasePlatforms()) {
+                {{ showcasePlatforms() }} ·
               }
-
-              <!-- Next Button -->
-              <li class="page-item" [class.disabled]="dealsActiveIndex() === paginatedDeals().length - 1">
-                <button 
-                  class="page-link" 
-                  (click)="setPage('next')" 
-                  [disabled]="dealsActiveIndex() === paginatedDeals().length - 1"
-                  aria-label="Next"
-                >
-                  <span aria-hidden="true">&raquo;</span>
-                </button>
-              </li>
-            </ul>
-          </nav>
+              <span class="accent">{{ showcaseDeadline() }}</span>
+            </p>
+            <h2>{{ g.title }}</h2>
+            <p>
+              @if (showcasePrice()) {
+                <s>{{ showcasePrice() }}</s
+                >&ngsp;
+              }
+              <strong>Grátis</strong>
+              @if (g.isKey) {
+                &ngsp;· Chave sujeita a estoque
+              }
+            </p>
+            <a class="button" [href]="g.url" target="_blank" rel="noopener noreferrer">
+              Pegar o jogo
+            </a>
+            @if (g.creditUrl) {
+              <a class="credit" [href]="g.creditUrl" target="_blank" rel="noopener noreferrer">
+                via GamerPower
+              </a>
+            }
+          </div>
+          @for (next of upcoming(); track next.url + next.startsAt) {
+            <p class="next">
+              Depois na {{ next.store }}: <b>{{ next.title }}</b>
+              <span>A partir de {{ next.starts }}</span>
+            </p>
+          }
         </div>
-      </div>
+      </section>
+    } @else if (upcoming().length) {
+      <section class="soon" aria-label="Próximos jogos grátis">
+        @for (next of upcoming(); track next.url + next.startsAt) {
+          <p class="next">
+            Em breve na {{ next.store }}: <b>{{ next.title }}</b>
+            <span>A partir de {{ next.starts }}</span>
+          </p>
+        }
+      </section>
     }
 
-    <!-- About Section -->
-    <app-about></app-about>
-  }
-</app-layout>
+    @if (others().length) {
+      <div class="filters" role="group" aria-label="Filtrar por loja">
+        <button type="button" [attr.aria-pressed]="!selectedStore()" (click)="store.set(null)">
+          Todas <span>{{ others().length }}</span>
+        </button>
+        @for (item of stores(); track item.name) {
+          <button
+            type="button"
+            [attr.aria-pressed]="selectedStore() === item.name"
+            (click)="store.set(item.name)"
+          >
+            {{ item.name }} <span>{{ item.count }}</span>
+          </button>
+        }
+      </div>
+
+      <section class="mural" aria-label="Mais jogos grátis">
+        @for (game of visible(); track game.id) {
+          <app-game-card
+            [game]="game"
+            [now]="now()"
+            [class.big]="game.featured && !selectedStore()"
+          />
+        }
+      </section>
+    }
+  </main>
+
+  <footer>
+    <p>
+      Prazos no horário de Brasília. Dados da Epic Games, da Steam e do
+      <a href="https://www.gamerpower.com" target="_blank" rel="noopener">GamerPower</a>. Confira o
+      preço na loja antes de finalizar.
+    </p>
+    <p><a href="https://github.com/fserafa" target="_blank" rel="noopener">GitHub: fserafa</a></p>
+  </footer>
+</div>

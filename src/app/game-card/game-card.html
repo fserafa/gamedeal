@@ -1,0 +1,41 @@
+@let g = game();
+<article>
+  @if (g.image) {
+    <img [src]="g.image" alt="" loading="lazy" />
+  } @else {
+    <div class="no-image"></div>
+  }
+  <div class="caption">
+    <h3>
+      <a [href]="g.url" target="_blank" rel="noopener noreferrer">{{ g.title }}</a>
+    </h3>
+    <p class="row">
+      <span>
+        {{ g.store }}
+        @if (platforms()) {
+          · {{ platforms() }}
+        }
+      </span>
+      <span>
+        @if (price()) {
+          <s>{{ price() }}</s
+          >&ngsp;
+        }
+        Grátis
+      </span>
+    </p>
+    <p class="row">
+      <span class="deadline" [class.urgent]="deadline().urgent">{{ deadline().text }}</span>
+      @if (g.creditUrl) {
+        <a class="credit" [href]="g.creditUrl" target="_blank" rel="noopener noreferrer">
+          via GamerPower
+        </a>
+      }
+    </p>
+    @if (g.isDlc) {
+      <p class="note">DLC: precisa do jogo {{ g.baseGame ?? 'base' }}</p>
+    } @else if (g.isKey) {
+      <p class="note">Chave sujeita a estoque</p>
+    }
+  </div>
+</article>

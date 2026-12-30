@@ -1,95 +1,112 @@
-import { Component, OnInit, inject, signal, WritableSignal } from '@angular/core';
-import { DealsService, Deal, ProcessedDeals } from './services/deals.service';
-import { LayoutComponent } from './components/layout/layout.component';
-import { CustomCarouselComponent } from './components/custom-carousel/custom-carousel.component';
-import { DealsComponent } from './components/deals/deals.component';
-import { AboutComponent } from './components/about/about.component';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  describeDeadline,
+  describeMoment,
+  describePlatforms,
+  formatPrice,
+  isActive,
+} from './deadlines';
+import { GameCard } from './game-card/game-card';
+import { FreeGamesFeed, FreeGamesService } from './services/free-games.service';
+
+const REFRESH_MS = 10 * 60 * 1000;
 
 @Component({
   selector: 'app-root',
-  standalone: true,
-  imports: [
-    LayoutComponent,
-    CustomCarouselComponent,
-    DealsComponent,
-    AboutComponent
-  ],
+  imports: [GameCard],
   templateUrl: './app.html',
-  styleUrl: './app.css'
+  styleUrl: './app.css',
 })
 export class App implements OnInit {
-  private dealsService = inject(DealsService);
+  private freeGamesService = inject(FreeGamesService);
+  private destroyRef = inject(DestroyRef);
 
-  loading = signal<boolean>(true);
-  deals = signal<Deal[]>([]);
-  freeGames = signal<Deal[]>([]);
-  
-  paginatedDeals = signal<Deal[][]>([]);
-  paginatedFreeGames = signal<Deal[][]>([]);
-  
-  dealsActiveIndex = signal<number>(0);
+  loading = signal(true);
+  failed = signal(false);
+  feed = signal<FreeGamesFeed | null>(null);
+  now = signal(new Date());
+  store = signal<string | null>(null);
+
+  // Recomputed as time passes, so expired games leave the page by themselves.
+  games = computed(() => this.feed()?.games.filter((game) => isActive(game, this.now())) ?? []);
+
+  /** Epic's own weekly giveaway always takes the showcase; the others only fill in for it. */
+  showcase = computed(() => {
+    const featured = this.games().filter((game) => game.featured);
+    return featured.find((game) => game.sources.includes('epic')) ?? featured.at(0);
+  });
+
+  upcoming = computed(
+    () =>
+      this.feed()
+        ?.upcoming.filter((game) => new Date(game.startsAt) > this.now())
+        .map((game) => ({
+          ...game,
+          title: /^mystery game/i.test(game.title) ? 'Jogo surpresa' : game.title,
+          starts: describeMoment(game.startsAt, this.now()),
+        })) ?? [],
+  );
+
+  others = computed(() => {
+    const games = this.games().filter((game) => game !== this.showcase());
+    return [...games.filter((game) => game.featured), ...games.filter((game) => !game.featured)];
+  });
+
+  stores = computed(() => {
+    const counts = new Map<string, number>();
+    for (const { store } of this.others()) counts.set(store, (counts.get(store) ?? 0) + 1);
+    return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+  });
+
+  // A store whose last game expired no longer has a button, so its filter must not stick.
+  selectedStore = computed(() =>
+    this.stores().some(({ name }) => name === this.store()) ? this.store() : null,
+  );
+
+  visible = computed(() => {
+    const selected = this.selectedStore();
+    return this.others().filter((game) => !selected || game.store === selected);
+  });
+
+  updatedAt = computed(() => {
+    const feed = this.feed();
+    return feed ? describeMoment(feed.updatedAt, this.now()) : null;
+  });
+  showcaseDeadline = computed(() => {
+    const game = this.showcase();
+    return game ? describeDeadline(game, this.now()).text : '';
+  });
+  showcasePlatforms = computed(() => {
+    const game = this.showcase();
+    return game ? describePlatforms(game) : '';
+  });
+  showcasePrice = computed(() => formatPrice(this.showcase()?.originalPrice ?? null));
 
   ngOnInit() {
     this.fetchData();
-  }
-
-  fetchData() {
-    this.loading.set(true);
-    this.dealsService.getDeals().subscribe({
-      next: (data: ProcessedDeals) => {
-        this.deals.set(data.allDeals);
-        this.freeGames.set(data.freeGames);
-        
-        this.paginatedDeals.set(this.paginate(data.allDeals, 10));
-        this.paginatedFreeGames.set(this.paginate(data.freeGames, 3));
-        
-        this.loading.set(false);
-      },
-      error: (err) => {
-        console.error('Error fetching deals:', err);
-        this.loading.set(false);
-      }
+    const clock = setInterval(() => this.now.set(new Date()), 30_000);
+    const refresh = setInterval(() => this.fetchData(), REFRESH_MS);
+    this.destroyRef.onDestroy(() => {
+      clearInterval(clock);
+      clearInterval(refresh);
     });
   }
 
-  paginate(array: Deal[], pageSize: number): Deal[][] {
-    const paginatedArray: Deal[][] = [];
-    const pages = Math.ceil(array.length / pageSize);
-
-    for (let i = 1; i <= pages; i++) {
-      paginatedArray.push(array.slice((i - 1) * pageSize, i * pageSize));
-    }
-
-    return paginatedArray;
-  }
-
-  setPage(key: 'next' | 'prev' | 'index', index?: number) {
-    const currentIndex = this.dealsActiveIndex();
-    const totalPages = this.paginatedDeals().length;
-
-    let targetIndex = currentIndex;
-
-    if (key === 'next') {
-      if (currentIndex < totalPages - 1) {
-        targetIndex = currentIndex + 1;
-      }
-    } else if (key === 'prev') {
-      if (currentIndex > 0) {
-        targetIndex = currentIndex - 1;
-      }
-    } else if (key === 'index' && typeof index === 'number') {
-      targetIndex = index;
-    }
-
-    this.dealsActiveIndex.set(targetIndex);
-
-    // Smooth scroll into deals section
-    const dealsEl = document.getElementById('deals');
-    if (dealsEl) {
-      dealsEl.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start'
-      });
-    }
+  /** Once there is a feed on screen, refreshing is silent and a failure keeps that feed. */
+  fetchData() {
+    this.loading.set(!this.feed());
+    this.failed.set(false);
+    this.freeGamesService.getFeed().subscribe({
+      next: (feed) => {
+        this.feed.set(feed);
+        this.failed.set(false);
+        this.loading.set(false);
+      },
+      error: (err) => {
+        console.error('Error fetching free games:', err);
+        this.failed.set(!this.feed());
+        this.loading.set(false);
+      },
+    });
   }
 }
